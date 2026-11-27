@@ -1,0 +1,90 @@
+name: Render Documentary
+
+on:
+  repository_dispatch:
+    types: [video-job]
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Job tag on the assets repo (e.g. job-vps-hosting-kenya-20261127-153000)"
+        required: true
+      assets_repo:
+        description: "Private repo holding the package release"
+        required: false
+        default: "Collinskib/dta-video-assets"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-render
+  cancel-in-progress: false
+
+env:
+  JOB_ID: ${{ github.event.client_payload.job_id || inputs.job_id }}
+  ASSETS_REPO: ${{ github.event.client_payload.assets_repo || inputs.assets_repo || 'Collinskib/dta-video-assets' }}
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Guard — a job id is required
+        run: 'test -n "$JOB_ID" || (echo "no JOB_ID in dispatch payload or inputs" && exit 1)'
+
+      - name: Checkout renderer
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Ensure Remotion browser
+        run: npx remotion browser ensure
+
+      - name: Download + stage asset package
+        env:
+          GH_TOKEN: ${{ secrets.ASSETS_REPO_PAT }}
+        run: node scripts/fetch-assets.mjs "$JOB_ID" "$ASSETS_REPO"
+
+      - name: Validate manifest + assets
+        run: node scripts/validate-manifest.mjs
+
+      - name: Render video (Remotion)
+        run: |
+          mkdir -p out work
+          npx remotion render Documentary work/render.mp4 --codec=h264
+
+      - name: Final encode (loudness + faststart)
+        run: node scripts/finalize.mjs work/render.mp4 out/final.mp4
+
+      - name: Render thumbnail
+        run: |
+          npx remotion still Thumbnail out/thumb.png
+          ffmpeg -y -v error -i out/thumb.png -q:v 3 out/thumb.jpg
+
+      - name: Build render report
+        run: |
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 out/final.mp4)
+          SIZE=$(stat -c%s out/final.mp4)
+          cat > out/report.json <<EOF
+          {"job_id": "$JOB_ID", "duration_s": $DUR, "bytes": $SIZE,
+           "rendered_at": "$(date -u +%FT%TZ)", "run": "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"}
+          EOF
+          cat out/report.json
+
+      - name: Upload deliverables
+        env:
+          GH_TOKEN: ${{ secrets.ASSETS_REPO_PAT }}
+        run: node scripts/upload.mjs "$JOB_ID" "$ASSETS_REPO"
+
+      - name: Cleanup workspace assets
+        if: always()
+        run: |
+          rm -rf work dl public/assets public/production.json out
+          echo "workspace cleaned"
