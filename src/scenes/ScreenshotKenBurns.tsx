@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, staticFile } from "remotion";
+import { AbsoluteFill, OffthreadVideo, staticFile } from "remotion";
 import { Backdrop, ChapterTag, BrowserShot, FadeSlide } from "../lib/atoms";
 import { theme } from "../lib/theme";
 
@@ -46,7 +46,7 @@ export const ScreenRec: React.FC<{ params: any }> = ({ params }) => (
               <span key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: ["#ff5f57", "#febc2e", "#28c840"][i] }} />
             ))}
           </div>
-          <video src={staticFile(`assets/${params.rec}`)} style={{ width: "100%", height: 686, objectFit: "cover" }} muted />
+          <OffthreadVideo src={staticFile(`assets/${params.rec}`)} style={{ width: "100%", height: 686, objectFit: "cover" }} muted />
         </div>
       </div>
       <div style={{ flex: 0.65 }}>
