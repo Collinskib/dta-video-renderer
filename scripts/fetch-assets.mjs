@@ -34,7 +34,8 @@ execFileSync("tar", ["-xf", path.join(work, "dl", tar), "-C", work], {
   stdio: "inherit",
 });
 
-// stage into public/
+// stage into public/ (dir may not exist on a fresh checkout — it's gitignored)
+fs.mkdirSync("public", { recursive: true });
 fs.copyFileSync(path.join(work, "production.json"), "public/production.json");
 const srcAssets = path.join(work, "assets");
 const dstAssets = path.resolve("public/assets");
