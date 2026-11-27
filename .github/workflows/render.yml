@@ -47,6 +47,9 @@ jobs:
       - name: Ensure Remotion browser
         run: npx remotion browser ensure
 
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
       - name: Download + stage asset package
         env:
           GH_TOKEN: ${{ secrets.ASSETS_REPO_PAT }}
